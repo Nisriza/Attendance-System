@@ -10,19 +10,24 @@ import {
   MonitorSmartphone,
   Network,
   ShieldAlert,
+  Download,
 } from 'lucide-react';
 import { api } from '../../services/api.ts';
 import { AttendanceRecord, User, ReportSubmission } from '../../types/index.ts';
 import { MapViewModal } from '../common/MapViewModal.tsx';
 import { MonthYearFilter } from '../common/MonthYearFilter.tsx';
+import { useToast } from '../common/Toast.tsx';
 import { isInMonthYear, monthYearLabel } from '../../utils/datetime.ts';
 import { buildSubmissionAudit } from '../../utils/audit.ts';
+import { exportAttendanceRecords } from '../../utils/exportAttendance.ts';
 
 export const AttendanceRecords: React.FC = () => {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [students, setStudents] = useState<User[]>([]);
   const [reports, setReports] = useState<ReportSubmission[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const { showToast } = useToast();
 
   // Filters
   const [selectedStudentId, setSelectedStudentId] = useState<string>('all');
@@ -76,6 +81,23 @@ export const AttendanceRecords: React.FC = () => {
     return true;
   });
 
+  const handleDownload = async () => {
+    if (exporting || filtered.length === 0) return;
+    setExporting(true);
+    try {
+      await exportAttendanceRecords(filtered, audit.attendanceFlags);
+      showToast(
+        `Exported ${filtered.length} attendance record${filtered.length !== 1 ? 's' : ''} to Excel.`,
+        'success'
+      );
+    } catch (err) {
+      console.error('Failed to export attendance records:', err);
+      showToast('Failed to download records. Please try again.', 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const formatDuration = (mins?: number) => {
     if (!mins) return null;
     const h = Math.floor(mins / 60);
@@ -110,6 +132,19 @@ export const AttendanceRecords: React.FC = () => {
           <div className="text-[11px] text-slate-400 mt-1.5">
             {monthYearLabel(selectedMonth, selectedYear)} · Showing {filtered.length}
           </div>
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={loading || exporting || filtered.length === 0}
+            className="mt-2.5 inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-[#173B70] hover:bg-[#102C56] disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors"
+          >
+            {exporting ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+            {exporting ? 'Preparing…' : 'Download Records'}
+          </button>
         </div>
       </div>
 
